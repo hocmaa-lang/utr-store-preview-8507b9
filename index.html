@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>UTR Brand Store, Amazon-ready simulator</title>
+<link rel="stylesheet" href="assets/fonts.css">
+<style>
+/* Layout = Amazon Store Builder primitives only: full-width tiles, or two halves of Large / 2xMedium / 4xSmall / Medium+2xSmall.
+   Brand type (Anton / Barlow Condensed / JetBrains Mono) lives ONLY inside image tiles; native text tiles use Amazon's sans. */
+:root{
+  --gr:#111315; --st:#1b1f23; --ln:#2c3237; --steel:#9aa3ab; --or:#ea5a2a; --bl:#1f5098; --te:#3a9fa1; --paper:#ebe5da; --rust:#8a4a2a;
+  --amz:#131921; --amz2:#232f3e; --star:#de7921; --link:#007185; --prime:#1a98ff;
+  --disp:"Anton","Impact",sans-serif; --brand:"Barlow Condensed","Arial Narrow",sans-serif; --mono:"JetBrains Mono",Consolas,monospace;
+  --amzfont:"Amazon Ember",Arial,"Helvetica Neue",sans-serif; color-scheme:light;
+}
+*{box-sizing:border-box}
+html{background:#e9e9e9}
+body{margin:0;color:#0f1111;font-family:var(--amzfont);font-size:14px;line-height:1.45}
+button{font:inherit;color:inherit}
+img,video{display:block;max-width:100%}
+/* simulator toolbar (not part of the store) */
+.sim{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:8px;background:#0b0c0d;color:#cfd4d8;font:12px/1.2 var(--amzfont)}
+.sim b{color:#fff;letter-spacing:.04em}.sim .sp{flex:0 0 18px}
+.sim button{all:unset;cursor:pointer;padding:6px 12px;border:1px solid #444;border-radius:4px}
+.sim button[aria-pressed="true"]{background:var(--or);border-color:var(--or);color:#fff}
+.shell{max-width:1500px;margin:0 auto;background:#fff;container-type:inline-size;box-shadow:0 0 0 1px #ddd}
+body.mobile .shell{max-width:390px;margin:16px auto;border-radius:22px;overflow:hidden;box-shadow:0 0 0 10px #111,0 20px 60px rgba(0,0,0,.35)}
+/* amazon chrome */
+.amzbar{background:var(--amz);color:#fff;display:flex;gap:14px;align-items:center;padding:9px 16px;font-size:12px}
+.amzbar b{font-size:18px;letter-spacing:-.02em}.amzbar .s{flex:1;min-width:0;height:30px;background:#fff;border-radius:4px;display:flex;justify-content:flex-end;overflow:hidden}.amzbar .s i{width:42px;background:#febd69}
+.amzbar2{height:10px;background:var(--amz2)}
+/* header 3000x600 (5:1), NO logo inside; logo is its own square */
+.hero{aspect-ratio:5/1;overflow:hidden;background:var(--gr);position:relative}
+.hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.8) contrast(1.08)}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(17,19,21,.92) 0,rgba(17,19,21,.55) 34%,rgba(17,19,21,0) 62%),linear-gradient(0deg,rgba(17,19,21,.55),transparent 40%)}
+.hero svg{position:absolute;left:0;right:0;bottom:16%;width:100%;height:30%;z-index:1}
+.brandbar{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid #ddd}
+.logo{width:76px;height:76px;background:#fff;border:1px solid #ddd;display:grid;place-items:center;padding:6px;margin-top:-34px;box-shadow:0 1px 4px rgba(0,0,0,.12);position:relative;z-index:2}
+.brandbar b{font-size:16px}.brandbar .fo{border:1px solid #888;border-radius:999px;padding:3px 14px;font-size:12px}
+.nav{display:flex;gap:2px;align-items:center;padding:0 16px;border-bottom:1px solid #ddd;background:#fff;overflow-x:auto;scrollbar-width:thin}
+.nav button{all:unset;cursor:pointer;font-size:13px;padding:12px 10px;border-bottom:2px solid transparent;white-space:nowrap;text-transform:uppercase;letter-spacing:.03em}
+.nav button[aria-current="true"]{border-color:#0f1111;font-weight:700}
+.nav button:focus-visible{outline:2px solid var(--link)}
+/* page = stack of sections */
+.page{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:14px 16px 30px}
+.sec2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.half{display:grid;gap:14px;aspect-ratio:1;min-width:0}
+.half.s4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.half.m2{grid-template-rows:1fr 1fr}
+.half.ms{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.half.ms>:first-child{grid-column:span 2}
+/* tiles */
+.t{all:unset;position:relative;overflow:hidden;display:block;min-width:0;min-height:0;background:var(--bg,var(--gr));color:#fff}
+button.t{cursor:pointer}
+button.t:focus-visible,button.fw:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.t>img.ph,.t>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.82) contrast(1.06)}
+button.t>img{transition:transform .8s cubic-bezier(.2,.7,.2,1)}
+button.t:hover>img{transform:scale(1.035)}
+.fw{all:unset;display:block;position:relative;overflow:hidden;background:var(--bg,var(--gr));color:#fff}
+button.fw{cursor:pointer}
+.fw>img.ph,.fw>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.fw.vid>video{filter:none}
+/* product cut-out on graphite (cut-outs made from the real main images) */
+.cut{background:radial-gradient(120% 90% at 50% 38%,#2b3137 0,#16191c 55%,#0d0f10 100%)}
+.cut .pi{position:absolute;left:14%;width:72%;top:7%;height:62%;object-fit:contain;filter:drop-shadow(0 16px 22px rgba(0,0,0,.65))}
+.cut.lg .pi{left:12%;width:76%;top:6%;height:64%}
+.cut .big{position:absolute;right:5%;top:3%;font-family:var(--disp);font-size:clamp(40px,9cqi,150px);line-height:.85;color:var(--ac,var(--or));opacity:.22;z-index:0;letter-spacing:-.01em}
+.cut.sm .big{font-size:clamp(26px,4.6cqi,72px)}
+.cut::before{content:"";position:absolute;left:0;right:0;bottom:30%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.14),transparent)}
+/* baked image text */
+.bk{position:absolute;z-index:2;display:grid;gap:6px;color:var(--fg,#fff);font-family:var(--brand)}
+.bk .k{font-family:var(--mono);font-size:clamp(9px,1.07cqi,16px);letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--kc,var(--or))}
+.bk h2{margin:0;font-family:var(--disp);font-weight:400;font-size:clamp(30px,5.2cqi,84px);line-height:.92;text-transform:uppercase;letter-spacing:.005em}
+.bk h3{margin:0;font-family:var(--disp);font-weight:400;font-size:clamp(20px,2.7cqi,44px);line-height:.95;text-transform:uppercase}
+.bk h4{margin:0;font-family:var(--disp);font-weight:400;font-size:clamp(15px,1.55cqi,24px);line-height:1;text-transform:uppercase}
+.bk em{font-style:normal;color:var(--or)}
+.bk p{margin:0;font-size:clamp(14px,1.35cqi,21px);line-height:1.2;max-width:34ch;font-weight:500;color:var(--pc,#d5dade)}
+.bk .cta{justify-self:start;display:inline-block;font-family:var(--mono);font-size:clamp(9px,.85cqi,13px);font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:9px 14px;background:var(--ctab,var(--or));color:var(--ctaf,#fff);margin-top:6px;clip-path:polygon(0 0,100% 0,100% 70%,calc(100% - 9px) 100%,0 100%)}
+.bk.bl{left:6%;bottom:7%;right:6%}.bk.tl{left:7%;top:8%;right:7%}.bk.cl{left:8%;top:50%;transform:translateY(-50%);right:8%}
+.bk.lab{left:7%;right:7%;bottom:6%;gap:3px}
+.scrim::after{content:"";position:absolute;inset:0;z-index:1;background:var(--scrim,linear-gradient(180deg,rgba(13,15,16,0) 35%,rgba(13,15,16,.86)))}
+/* the case tag (luggage tag, like the real UTR hang tags) */
+.tag{position:absolute;z-index:3;left:6%;top:6%;display:flex;gap:.6em;align-items:center;background:var(--paper);color:#1a1c1e;font-family:var(--mono);font-weight:700;font-size:clamp(9px,1.07cqi,16px);letter-spacing:.08em;text-transform:uppercase;padding:.55em .9em .55em 1.9em;transform:rotate(-3deg);clip-path:polygon(10px 0,100% 0,100% 100%,10px 100%,0 50%);box-shadow:0 6px 14px rgba(0,0,0,.35)}
+.tag::before{content:"";position:absolute;left:.75em;top:50%;width:.55em;height:.55em;margin-top:-.275em;border-radius:50%;background:#16191c}
+.tag b{color:var(--or)}
+.tag.or{background:var(--or);color:#fff}.tag.or b{color:#1a1c1e}
+/* heading strip = full-width image tile */
+.strip{background:var(--gr);color:#fff;padding:clamp(16px,2.2cqi,30px) clamp(16px,2.4cqi,34px);display:flex;justify-content:space-between;align-items:end;gap:20px;position:relative;overflow:hidden}
+.strip h2{margin:0;font-family:var(--disp);font-weight:400;font-size:clamp(26px,3.8cqi,58px);line-height:.95;text-transform:uppercase}
+.strip h2 em{font-style:normal;color:var(--or)}
+.strip .k{font-family:var(--mono);font-size:clamp(9px,1.1cqi,16.5px);letter-spacing:.16em;text-transform:uppercase;font-weight:700;color:var(--steel);white-space:nowrap}
+.strip::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:repeating-linear-gradient(90deg,var(--or) 0 14px,transparent 14px 20px)}
+/* caption banner above each background video (video itself stays text-free) */
+.cap{background:var(--gr);color:#fff;aspect-ratio:6/1;display:flex;flex-direction:column;justify-content:center;gap:.4cqi;padding:0 4cqi;position:relative;overflow:hidden}
+.cap .k{font-family:var(--mono);font-size:clamp(9px,1.1cqi,17px);letter-spacing:.16em;text-transform:uppercase;font-weight:700;color:var(--or)}
+.cap h2{margin:0;font-family:var(--disp);font-weight:400;font-size:clamp(26px,4.6cqi,72px);line-height:.95;text-transform:uppercase}
+.cap h2 em{font-style:normal;color:var(--or)}
+.cap p{margin:0;font-family:var(--brand);font-weight:500;font-size:clamp(13px,1.4cqi,22px);color:#cfd5da}
+.cap svg{position:absolute;right:3cqi;top:50%;transform:translateY(-50%);width:34%;height:46%;opacity:.9}
+/* native text tile (Amazon font) */
+.tt{background:#fff;border:1px solid #e3e3e3;padding:clamp(18px,2.4cqi,34px);font-family:var(--amzfont);color:#0f1111;min-width:0}
+.tt h3{margin:0 0 8px;font-size:clamp(17px,1.6cqi,22px);font-weight:700}
+.tt p{margin:0 0 8px;max-width:86ch}
+.tt .row{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:14px}
+.tt .row span::before{content:"✓ ";color:#2f7d4f}
+.tt.center{text-align:center}.tt.center .row{justify-content:center}.tt.center p{margin-inline:auto}
+.tt dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:0}
+.tt dt{font-weight:700}.tt dd{margin:0}
+/* native product grid */
+.gh{font-size:18px;font-weight:700;margin:4px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
+.pc{display:grid;gap:4px;font-size:13px;align-content:start;min-width:0}
+.pc .im{aspect-ratio:1;background:#f7f7f7;display:grid;place-items:center}
+.pc .im img{width:90%;height:90%;object-fit:contain;mix-blend-mode:multiply}
+.pc .nm{line-height:1.3;max-height:2.6em;overflow:hidden}
+.pc .rt{color:var(--star);font-size:12px}.pc .rt span{color:var(--link)}
+.pc .pr{font-size:18px}.pc .pr sup{font-size:11px}
+.pc .pm{font-size:11px;color:var(--prime);font-weight:700;font-style:italic}
+.ptile{display:grid;grid-template-rows:minmax(0,1fr) auto;background:#fff;border:1px solid #e6e6e6;color:#0f1111}
+.ptile .im{background:#f7f7f7;position:relative;overflow:hidden;min-height:0}
+.ptile .im img{position:absolute;left:8%;top:6%;width:84%;height:88%;object-fit:contain;mix-blend-mode:multiply}
+.ptile .info{padding:10px 14px;font-size:13px;display:grid;gap:2px;font-family:var(--amzfont)}
+.ptile .info b{font-size:13px;line-height:1.25;max-height:2.5em;overflow:hidden}
+/* graphics (one static image tile each) */
+.pulse,.ruler,.mtx{background:var(--gr);color:#fff;position:relative;overflow:hidden}
+.pulse{aspect-ratio:5/1}
+.pulse svg{position:absolute;inset:0;width:100%;height:100%}
+.pulse .lb{position:absolute;font-family:var(--mono);font-weight:700;font-size:clamp(9px,1.1cqi,17px);letter-spacing:.14em;text-transform:uppercase}
+.pulse .h{position:absolute;left:50%;top:9%;transform:translateX(-50%);font-family:var(--disp);font-size:clamp(20px,3cqi,46px);text-transform:uppercase;white-space:nowrap}
+.pulse .h em{font-style:normal;color:var(--or)}
+.ruler{padding:clamp(16px,2.6cqi,40px) clamp(16px,3cqi,46px) clamp(18px,2.6cqi,40px)}
+.ruler h3,.mtx h3{margin:0;font-family:var(--disp);font-weight:400;font-size:clamp(24px,3.4cqi,52px);text-transform:uppercase;line-height:1}
+.ruler h3 em,.mtx h3 em{font-style:normal;color:var(--or)}
+.ruler .k,.mtx .k{font-family:var(--mono);font-weight:700;font-size:clamp(9px,1.1cqi,16.5px);letter-spacing:.14em;color:var(--steel);text-transform:uppercase;margin:6px 0 clamp(12px,2cqi,28px)}
+.ruler .rows{display:grid;gap:clamp(7px,1.1cqi,16px);position:relative}
+.ruler .r{display:grid;grid-template-columns:clamp(96px,15cqi,230px) 1fr;align-items:center;gap:clamp(8px,1.4cqi,20px)}
+.ruler .nm{font-family:var(--disp);font-size:clamp(13px,1.6cqi,25px);text-transform:uppercase;line-height:1}
+.ruler .nm small{display:block;font-family:var(--mono);font-size:clamp(8px,1.07cqi,16px);color:var(--steel);letter-spacing:.06em;margin-top:2px}
+.ruler .tr{position:relative;height:clamp(16px,2cqi,30px);background:repeating-linear-gradient(90deg,#2a2f34 0 1px,transparent 1px 2.5%)}
+.ruler .bar{position:absolute;top:0;bottom:0;background:var(--c);display:flex;align-items:center;justify-content:space-between;padding:0 .5em;font-family:var(--mono);font-weight:700;font-size:clamp(8px,1.07cqi,16px);color:#0d0f10;white-space:nowrap}
+.ruler .bar.open{clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%)}
+.ruler .ax{display:grid;grid-template-columns:clamp(96px,15cqi,230px) 1fr;gap:clamp(8px,1.4cqi,20px);margin-top:8px}
+.ruler .ax div{position:relative;height:1.6em;font-family:var(--mono);font-size:clamp(8px,1.07cqi,16px);color:var(--steel)}
+.ruler .ax span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.mtx{padding:clamp(16px,2.6cqi,40px) clamp(16px,3cqi,46px);overflow-x:auto}
+.mtx table{border-collapse:collapse;width:100%;min-width:760px}
+.mtx th{font-family:var(--disp);font-weight:400;font-size:clamp(12px,1.25cqi,19px);text-transform:uppercase;padding:0 4px 10px;vertical-align:bottom;line-height:1}
+.mtx th img{width:clamp(34px,4.6cqi,72px);height:clamp(34px,4.6cqi,72px);object-fit:contain;margin:0 auto 6px;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
+.mtx td{border-top:1px solid #2c3237;padding:clamp(6px,.8cqi,12px) 4px;text-align:center}
+.mtx td.l{text-align:left;font-family:var(--brand);font-weight:700;font-size:clamp(12px,1.35cqi,21px);white-space:nowrap;padding-right:14px;color:#e6e9ec}
+.mtx td.l small{display:block;font-family:var(--mono);font-weight:500;font-size:clamp(8px,1.07cqi,16px);color:var(--steel)}
+.mtx i{display:inline-block;width:clamp(10px,1.2cqi,18px);height:clamp(10px,1.2cqi,18px);background:var(--or);transform:rotate(45deg)}
+.mtx i.t{background:var(--te)}
+.mtx .mlist{display:none;gap:10px}
+.mtx .mlist div{border-top:1px solid #2c3237;padding-top:8px}
+.mtx .mlist b{display:block;font-family:var(--brand);font-weight:700;font-size:16px;color:#e6e9ec}
+.mtx .mlist span{font-family:var(--mono);font-size:11px;color:var(--or);letter-spacing:.04em}
+.foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;font-size:12px;color:#565959;padding-top:14px;border-top:1px solid #ddd}
+/* tile labels overlay (simulator only) */
+body.labels [data-code]{outline:2px dashed rgba(234,90,42,.9);outline-offset:-2px}
+body.labels [data-code]::before{content:attr(data-code);position:absolute;z-index:20;left:4px;top:4px;background:#ffeb3b;color:#000;font:700 11px/1.2 var(--amzfont);padding:2px 5px;pointer-events:none}
+body.labels .grid-wrap[data-code],body.labels .tt[data-code],body.labels .strip[data-code],body.labels .cap[data-code]{position:relative}
+@container (max-width:760px){
+  .sec2{grid-template-columns:minmax(0,1fr)}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .logo{width:60px;height:60px;margin-top:-24px}
+  .bk h2{font-size:clamp(30px,10cqi,46px)}
+  .bk h3{font-size:clamp(22px,7cqi,36px)}
+  .half.s4 .bk h4,.half.ms .bk h4{font-size:clamp(13px,4.2cqi,18px)}
+  .bk p{font-size:clamp(13px,3.8cqi,16px)}
+  .bk .k{font-size:clamp(9px,2.6cqi,12px)}
+  .tag{font-size:clamp(9px,2.6cqi,12px)}
+  .cap{aspect-ratio:auto;padding:16px 18px;gap:4px}
+  .cap h2{font-size:clamp(28px,9cqi,40px)}.cap .k{font-size:11px}.cap p{font-size:14px}
+  .cap svg{display:none}
+  .strip{display:grid;gap:4px}.strip h2{font-size:clamp(26px,8.4cqi,38px)}.strip .k{font-size:10px;white-space:normal}
+  .pulse{aspect-ratio:1.5/1}.pulse .h{font-size:clamp(20px,7cqi,30px);top:6%;white-space:normal;width:90%;text-align:center;line-height:1}.pulse .lb{font-size:10px;max-width:40%;line-height:1.35}.pulse .lb:last-of-type{display:none}
+  .cut .pi,.cut.lg .pi{height:52%;top:5%}
+  .ruler .r,.ruler .ax{grid-template-columns:82px 1fr}.ruler .nm{font-size:13px}.ruler .bar{font-size:8px;padding:0 .3em}.ruler .bar .hide-m{display:none}
+  .fw.hdr{aspect-ratio:1/1!important}
+  .fw.hdr .bk.cl{top:auto;bottom:6%;transform:none;left:6%;right:6%!important}
+  .fw.hdr .bk h2{font-size:clamp(30px,10cqi,44px)}
+  .fw.hdr .pi{right:auto!important;left:50%!important;transform:translateX(-50%);top:12%!important;height:46%!important}
+  .mtx table{display:none}.mtx .mlist{display:grid}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body>
+<div class="sim" role="toolbar" aria-label="Simulator controls"><b>UTR STORE · SIMULATOR</b><span class="sp"></span>
+  <button id="bDesk" aria-pressed="true">Desktop</button><button id="bMob" aria-pressed="false">Mobile</button><span class="sp"></span>
+  <button id="bLab" aria-pressed="false">Tile labels</button></div>
+<div class="shell">
+  <div class="amzbar"><b>amazon</b><div class="s"><i></i></div><span>Deliver to New York 10001</span></div>
+  <div class="amzbar2"></div>
+  <div class="hero" id="hero"></div>
+  <div class="brandbar"><div class="logo"><img src="assets/ph/logo_square.png" alt="UTR Universal Thread Restorer"></div><b>UTR</b><span class="fo">Follow</span></div>
+  <nav class="nav" id="nav" aria-label="Store navigation"></nav>
+  <main class="page" id="page"></main>
+</div>
+<script>
+const PH=n=>`assets/ph/${n}.jpg`, CUTP=a=>`assets/p/c_${a}.png`, IMG=a=>`assets/p/p_${a}.jpg`;
+/* real catalogue, fetched 07-Dec-2026 (prices/ratings only appear inside native Amazon tiles) */
+const P={
+B075W99B5H:["UTR Universal Thread Restorer, External, 4–13 mm","44.97",4.3,"451"],
+B0CWKWR5V1:["UTR TE1 Universal Thread Repair Tool, 4–19 mm","44.97",4.7,"24"],
+B0BZ8SN4JB:["UTR TE2 Universal Thread Repair Tool, 16–38 mm","79.97",4.7,"33"],
+B0946RY5RN:["Bundle UTR TE4 + Cleaner, External & Internal","47.99",4.6,"19"],
+B0946SKRQR:["Bundle UTR TE1 + Cleaner, External & Internal","63.99",4.2,"20"],
+B07JHH5W9Z:["UTR KC2 Universal Thread Repair Tool Kit","540.99",4.1,"20"],
+B0CXFB86WB:["UTR KC3 External & Internal Adjustable Restorers Kit","540.99",4.6,"5"],
+B0FFN19KH6:["UTR Telescopic Inspection Mirror with LED Light & Magnetic Pickup","11.99",4.0,"31"],
+B095M53GMW:["UTR 2 in 1 Telescopic Mirror & Magnet Pick-up Tool","11.99",4.3,"37"],
+B0D8R3WYC1:["UTR Magnetic Allen Wrench Set with Organizer Stand","9.97",4.1,"11"]};
+const ALL=["B0CXFB86WB","B07JHH5W9Z","B075W99B5H","B0CWKWR5V1","B0BZ8SN4JB","B0946RY5RN","B0946SKRQR","B0FFN19KH6","B095M53GMW","B0D8R3WYC1"];
+const RESTORERS=["B075W99B5H","B0CWKWR5V1","B0BZ8SN4JB","B0946RY5RN","B0946SKRQR"];
+
+/* ---- thread-profile graphics: the "pulse" is the thread itself, broken on the left, restored on the right ---- */
+function threadPath(x0,x1,y,amp,pitch,damage,seed){let s=seed||7;const rnd=()=>(s=(s*9301+49297)%233280)/233280;let d=`M${x0},${y}`;
+ for(let x=x0;x<x1;x+=pitch){const dm=damage;const a1=amp*(1-dm*rnd()*1.1),a2=amp*(1-dm*rnd()*1.1),j=dm*pitch*.35*(rnd()-.5);
+  d+=` L${(x+pitch*.25+j).toFixed(1)},${(y-a1).toFixed(1)} L${(x+pitch*.5).toFixed(1)},${y} L${(x+pitch*.75-j).toFixed(1)},${(y+a2).toFixed(1)} L${(x+pitch).toFixed(1)},${y}`;
+  if(dm>.5&&rnd()>.82){d+=` M${(x+pitch*1.4).toFixed(1)},${y}`;x+=pitch*.4}}
+ return d}
+const PULSE_SVG=(w=1000,h=200,mid=.5,thin)=>{const y=h*.58,a=h*.16,p=h*.11,m=w*mid;return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+ <path d="${threadPath(0,m-30,y,a,p,.95,11)}" fill="none" stroke="#8a4a2a" stroke-width="${thin?2:3}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+ <rect x="${m-22}" y="${y-a*1.45}" width="44" height="${a*2.9}" fill="#ea5a2a"/>
+ <path d="${threadPath(m+30,w,y,a,p,0,3)}" fill="none" stroke="#e9edf0" stroke-width="${thin?2:3}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`};
+const PULSE=(h,l,r,{go,cls=""}={})=>`<${go?`button data-go="${go}"`:"div"} class="fw pulse ${cls}" data-kind="graphic" data-label="Thread-Pulse">${PULSE_SVG()}<div class="h">${h}</div><div class="lb" style="left:3%;bottom:12%;color:#c0784f">${l}</div><div class="lb" style="right:3%;bottom:12%;color:#e9edf0">${r}</div><div class="lb" style="left:50%;bottom:5%;transform:translateX(-50%);color:var(--or)">UTR</div></${go?"button":"div"}>`;
+
+/* ---- section primitives (Store Builder shapes only) ---- */
+const FW=(inner,{bg,ratio,go,cls="",label=""}={})=>`<${go?`button data-go="${go}"`:"div"} class="fw ${cls}" data-label="${label}" style="${bg?`--bg:${bg};`:""}${ratio?`aspect-ratio:${ratio};`:""}">${inner}</${go?"button":"div"}>`;
+const SEC=(a,b)=>`<section class="sec2">${a}${b}</section>`;
+const L=t=>`<div class="half">${t}</div>`;
+const S4=(a,b,c,d)=>`<div class="half s4">${a}${b}${c}${d}</div>`;
+const M2=(a,b)=>`<div class="half m2">${a}${b}</div>`;
+const MS=(m,s1,s2)=>`<div class="half ms">${m}${s1}${s2}</div>`;
+const TAG=(n,t,cls="")=>`<span class="tag ${cls}"><b>${n}</b>${t}</span>`;
+/* photo tile: a still from the REAL listing videos */
+const T=(img,{go,txt,pos="bl",scrim=true,tag,pos2,bg}={})=>`<${go?`button data-go="${go}"`:"div"} class="t${scrim?" scrim":""}" style="${bg?`--bg:${bg};`:""}">${img?`<img class="ph" src="${PH(img)}" alt="" style="${pos2?`object-position:${pos2}`:""}">`:""}${tag||""}${txt?`<div class="bk ${pos}">${txt}</div>`:""}</${go?"button":"div"}>`;
+/* product cut-out tile */
+const CUT=(a,{go,big,ac,txt,size="sm",tag}={})=>`<${go?`button data-go="${go}"`:"div"} class="t cut ${size}" style="${ac?`--ac:${ac};`:""}">${big?`<span class="big">${big}</span>`:""}<img class="pi" src="${CUTP(a)}" alt="">${tag||""}${txt?`<div class="bk lab">${txt}</div>`:""}</${go?"button":"div"}>`;
+/* text baked into an image tile */
+const TX=(inner,{go,bg="var(--gr)",fg}={})=>`<${go?`button data-go="${go}"`:"div"} class="t" style="--bg:${bg};${fg?`--fg:${fg};`:""}"><div class="bk cl">${inner}</div></${go?"button":"div"}>`;
+const CAP=(k,h,p)=>`<div class="cap" data-label="Video-Caption">${PULSE_SVG(600,120,.55,true)}<span class="k">${k}</span><h2>${h}</h2>${p?`<p>${p}</p>`:""}</div>`;
+const BGV=(n,ratio)=>FW(`<video autoplay muted loop playsinline preload="auto" poster="assets/vid/${n}_poster.jpg"><source src="assets/vid/${n}.mp4" type="video/mp4"></video>`,{ratio,cls:"vid",label:n});
+const STRIP=(h,k)=>`<div class="strip"><h2>${h}</h2>${k?`<span class="k">${k}</span>`:""}</div>`;
+const TT=(inner,{center}={})=>`<div class="tt${center?" center":""}">${inner}</div>`;
+const stars=r=>{const f=Math.round(r*2)/2;let s="";for(let i=1;i<=5;i++)s+=i<=f?"★":(i-.5===f?"⯪":"☆");return s};
+const pc=a=>{const p=P[a];const[d,c]=p[1].split(".");return `<div class="pc"><div class="im"><img src="${IMG(a)}" alt="${p[0]}"></div><div class="nm">${p[0]}</div><div class="rt">${stars(p[2])} <span>${p[3]}</span></div><div class="pr"><sup>$</sup>${d}<sup>${c}</sup></div><div class="pm">✓prime</div></div>`};
+const GRID=(l,title)=>`<section id="grid" class="grid-wrap">${title?`<div class="gh">${title}</div>`:""}<div class="grid">${l.map(pc).join("")}</div></section>`;
+const PT=a=>{const p=P[a];const[d,c]=p[1].split(".");return `<a class="t ptile" href="https://www.amazon.com/dp/${a}" target="_blank" rel="noopener" data-asin="${a}"><div class="im"><img src="${IMG(a)}" alt="${p[0]}"></div><div class="info"><b>${p[0]}</b><span style="color:var(--star)">${stars(p[2])} <span style="color:var(--link)">${p[3]}</span></span><span style="font-size:17px"><sup style="font-size:10px">$</sup>${d}<sup style="font-size:10px">${c}</sup> <span style="color:var(--prime);font-size:11px;font-weight:700;font-style:italic">✓prime</span></span></div></a>`};
+const FOOT=()=>`<div class="foot"><span>UTR · Universal Thread Restorer</span><span>Share</span></div>`;
+
+/* ---- range ruler: listing facts only (mm) ---- */
+const RMAX=40,pos=v=>(v/RMAX*100).toFixed(2)+"%";
+const RULER=()=>{const rows=[
+ ["UTR Restorer","External · B075W99B5H",4,13,"var(--or)","4–13 mm","5/32–1/2 in"],
+ ["TE1","External · B0CWKWR5V1",4,19,"#e9edf0","4–19 mm",""],
+ ["TE2","External · B0BZ8SN4JB",16,38,"var(--te)","16–38 mm","5/8–1-1/2 in"],
+ ["KC2 · external","Kit · B07JHH5W9Z",4,19,"#f08a5d","4–19 mm","5/32–11/16 in"],
+ ["KC2 · internal","Kit · B07JHH5W9Z",8,20,"#c9d1d7","8–20 mm","5/16–13/16 in"],
+ ["UTR Cleaner","Internal · in both bundles",9,RMAX,"#d1503a","from 9 mm · up to 3 mm pitch","",true]];
+ return `<div class="fw ruler" data-kind="graphic" data-label="Range-Map"><h3>One tool covers a <em>range,</em> not a size.</h3><div class="k">Thread diameter, mm · ranges as stated on each listing</div><div class="rows">${rows.map(([n,s,a,b,c,t,i,open])=>`<div class="r"><div class="nm">${n}<small>${s}</small></div><div class="tr"><div class="bar ${open?"open":""}" style="left:${pos(a)};width:calc(${pos(b)} - ${pos(a)});--c:${c}"><span>${t}</span><span class="hide-m">${i}</span></div></div></div>`).join("")}</div>
+ <div class="ax"><div></div><div>${[0,4,8,13,16,19,25,30,38].map(v=>`<span style="left:${pos(v)}">${v}</span>`).join("")}</div></div></div>`};
+/* ---- job matrix: product x job, from listing bullets ---- */
+const MTX=()=>{const cols=[["B075W99B5H","UTR"],["B0CWKWR5V1","TE1"],["B0BZ8SN4JB","TE2"],["B0946RY5RN","TE4 + Cleaner"],["B0946SKRQR","TE1 + Cleaner"],["B07JHH5W9Z","KC2"],["B0CXFB86WB","KC3"],["B0FFN19KH6","LED Mirror"],["B095M53GMW","2-in-1"],["B0D8R3WYC1","ToolCrown"]];
+ const rows=[["Bolts & studs, small","External, 4–13 mm",[0,1,3,4,5,6]],["Bolts & studs, medium","External, up to 19 mm",[1,4,5,6]],["Large threads & pipe","External, 16–38 mm",[2]],["Nuts, ports & holes","Internal threads",[3,4,5,6]],["Look into tight, dark spots","Inspection mirror",[7,8]],["Fish out a dropped bolt","Magnetic pick-up",[7,8]],["Hex keys & screws at the bench","Organiser stand",[9]]];
+ return `<div class="fw mtx" data-kind="graphic" data-label="Job-Matrix"><h3>Which UTR <em>for the job?</em></h3><div class="k">Uses taken from each listing · ◆ = made for it</div><table><thead><tr><th></th>${cols.map(([a,n])=>`<th><img src="${CUTP(a)}" alt="">${n}</th>`).join("")}</tr></thead><tbody>${rows.map(([j,s,on])=>`<tr><td class="l">${j}<small>${s}</small></td>${cols.map((c,i)=>`<td>${on.includes(i)?`<i class="${i>6?"t":""}"></i>`:""}</td>`).join("")}</tr>`).join("")}</tbody></table><div class="mlist">${rows.map(([j,s,on])=>`<div><b>${j}</b><span>${on.map(i=>cols[i][1]).join(" · ")}</span></div>`).join("")}</div></div>`};
+
+/* ---- reusable tiles ---- */
+const restorerTiles=()=>[
+ CUT("B0CWKWR5V1",{go:"restorers",big:"19",ac:"#e9edf0",txt:`<span class="k">4–19 mm</span><h4>TE1</h4>`}),
+ CUT("B0BZ8SN4JB",{go:"restorers",big:"38",ac:"var(--te)",txt:`<span class="k" style="--kc:var(--te)">16–38 mm</span><h4>TE2</h4>`}),
+ CUT("B0946RY5RN",{go:"restorers",big:"+",txt:`<span class="k">Out + in</span><h4>TE4 + Cleaner</h4>`}),
+ CUT("B0946SKRQR",{go:"restorers",big:"+",ac:"#e9edf0",txt:`<span class="k">Out + in</span><h4>TE1 + Cleaner</h4>`})];
+
+/* ---- pages ---- */
+const R={};
+R.home=()=>[
+ CAP("UTR · Universal Thread Restorer","Save the <em>thread.</em>","Rusted, dented or crossed threads, restored on the part in minutes."),
+ BGV("home","2.4/1"),
+ PULSE("Damaged in. <em>Restored</em> out.","Crossed · Dented · Rusted","Same pitch · Clean flanks",{go:"how"}),
+ TT(`<p>UTR stands for Universal Thread Restorer: one hand tool that rides the good thread and recuts the damaged part. Inch or metric, fine or coarse, left- or right-hand, with no caliper and no pitch gauge.</p>`,{center:true}),
+ STRIP("Open a <em>case.</em>","Shop by problem"),
+ SEC(L(T("onbolt",{go:"problem",scrim:true,tag:TAG("Case 01","Damaged bolt"),txt:`<h3>Damaged <em>bolt</em></h3><p>External threads 4–19 mm, restored without a die.</p><span class="cta">Open case 01</span>`})),
+     S4(T("macro1",{go:"problem",tag:TAG("02","Rusted stud"),txt:`<h4>On the part</h4>`,pos:"lab"}),
+        CUT("B0946RY5RN",{go:"problem",tag:TAG("03","Inside threads"),txt:`<h4>Nuts & ports</h4>`}),
+        CUT("B0BZ8SN4JB",{go:"problem",ac:"var(--te)",tag:TAG("04","Big & pipe"),txt:`<h4>Up to 38 mm</h4>`}),
+        T("mi_28",{go:"problem",tag:TAG("05","Dropped bolt"),txt:`<h4>Find it, fish it</h4>`,pos:"lab"}))),
+ SEC(L(CUT("B0CXFB86WB",{go:"kits",size:"lg",big:"KC3",tag:TAG("Kit","In + out"),txt:`<span class="k">External & internal restorers</span><h3>The full <em>kit.</em></h3>`})),
+     M2(CUT("B07JHH5W9Z",{go:"kits",big:"KC2",ac:"#e9edf0",txt:`<span class="k">4-piece kit</span><h4>KC2 · 4–19 mm out · 8–20 mm in</h4>`}),
+        TX(`<span class="k">Kits</span><h3>One case. <em>Male and female</em> threads.</h3><span class="cta">Compare the kits</span>`,{go:"kits",bg:"#1b1f23"}))),
+ CAP("How it works","Clamp. Turn. <em>Done.</em>","No calibration. The cutters follow the good thread."),
+ BGV("how","2.4/1"),
+ SEC(S4(...restorerTiles()),
+     L(CUT("B075W99B5H",{go:"restorers",size:"lg",big:"4–13",txt:`<span class="k">The original · 5/32–1/2 in</span><h3>The UTR <em>Restorer</em></h3><p>No dies, no pitch gauge. Adjust, rotate, done.</p><span class="cta">Shop restorers</span>`}))),
+ GRID(ALL,"The UTR line"),
+ SEC(MS(CUT("B0FFN19KH6",{go:"tools",big:"LED",txt:`<span class="k">Mirror · light · magnet</span><h4>See into the blind spot</h4>`}),
+        CUT("B095M53GMW",{go:"tools",txt:`<h4>2-in-1</h4>`}),
+        CUT("B0D8R3WYC1",{go:"tools",ac:"var(--te)",txt:`<h4>ToolCrown</h4>`})),
+     L(T("tc_24",{go:"tools",tag:TAG("Bench","Crew"),txt:`<span class="k">Shop tools</span><h3>The rest of <em>the bench.</em></h3><span class="cta">Shop tools</span>`}))),
+ SEC(L(T("mechanic",{go:"story",scrim:false})),L(TX(`<span class="k">Our story</span><h2>Restore, <em>don't replace.</em></h2><p>Repair the thread on a part that still works, and keep it in service.</p><span class="cta">Read the story</span>`,{go:"story"}))),
+ FOOT()].join("");
+
+R.problem=()=>[
+ CAP("Shop by problem","What <em>broke?</em>","Five cases, matched to the UTR made for each one."),
+ BGV("restore","2/1"),
+ SEC(L(T("onbolt",{scrim:false,tag:TAG("Case 01","Damaged bolt")})),
+     L(TX(`<span class="k">Case 01 · External threads</span><h2>Dented, crossed <em>or rusted.</em></h2><p>UTR Restorer for 4–13 mm, TE1 up to 19 mm. No caliper, no pitch gauge: clean, adjust, rotate.</p><span class="cta">Shop restorers</span>`,{go:"restorers"}))),
+ SEC(L(TX(`<span class="k">Case 02 · Studs & shafts</span><h2>Fix it <em>on the part.</em></h2><p>Enters below the first damaged groove and works outward. Bolts, studs and shafts restored without taking the job apart.</p><span class="cta">Shop kits</span>`,{go:"kits",bg:"#1b1f23"})),
+     L(T("clamp",{scrim:false,tag:TAG("Case 02","Stud in place")}))),
+ SEC(L(CUT("B0946SKRQR",{size:"lg",tag:TAG("Case 03","Inside threads"),txt:`<span class="k">UTR Cleaner · HSS rotary blade</span><h3>From 9 mm, up to <em>3 mm pitch.</em></h3>`})),
+     L(TX(`<span class="k">Case 03 · Nuts, ports, holes</span><h2>Clean the <em>inside.</em></h2><p>The UTR Cleaner clears dust, Teflon tape and plumber's hemp from internal threads. KC2 adds internal restorers for 8–20 mm.</p><span class="cta">Shop bundles</span>`,{go:"restorers"}))),
+ SEC(L(TX(`<span class="k">Case 04 · Large & pipe threads</span><h2>Up to <em>1-1/2 in.</em></h2><p>TE2 covers 16–38 mm: metric, national and pipe threads, with two hardened HSS blades.</p><span class="cta">Shop TE2</span>`,{go:"restorers",bg:"#1b1f23"})),
+     L(CUT("B0BZ8SN4JB",{size:"lg",big:"16–38",ac:"var(--te)",tag:TAG("Case 04","Big & pipe")}))),
+ SEC(L(T("mi_28",{scrim:false,tag:TAG("Case 05","Dropped bolt")})),
+     L(TX(`<span class="k">Case 05 · Tight, dark spots</span><h2>Find it. <em>Fish it out.</em></h2><p>Telescopic mirrors to see behind the engine, and a magnet to lift the bolt back out.</p><span class="cta">Shop tools</span>`,{go:"tools"}))),
+ GRID([...RESTORERS,"B07JHH5W9Z","B0CXFB86WB","B0FFN19KH6","B095M53GMW"],"Shop the fix"),
+ FOOT()].join("");
+
+R.restorers=()=>[
+ CAP("Thread restorers","Restore. <em>Don't replace.</em>","Floating cutters ride the good thread and recut the damaged part."),
+ BGV("restore","2/1"),
+ TT(`<p>No calipers, no pitch gauge. Each UTR restorer adjusts itself to the thread inside its range: inch or metric, fine or coarse, left- or right-hand.</p><div class="row"><span>Inch & metric</span><span>Fine & coarse</span><span>Left & right hand</span><span>Hardened HSS blades</span></div>`,{center:true}),
+ STRIP("Four ranges. <em>One idea.</em>","External thread restorers"),
+ SEC(L(CUT("B075W99B5H",{go:"#grid",size:"lg",big:"4–13",txt:`<span class="k">UTR Restorer · 5/32–1/2 in</span><h3>The <em>original.</em></h3><p>Adjust to fit, rotate over the threads.</p>`})),S4(...restorerTiles().map(t=>t.replace('data-go="restorers"','data-go="#grid"')))),
+ SEC(L(T("macro2",{scrim:false})),
+     L(TX(`<span class="k">Inside the tool</span><h2>Guided by <em>the good thread.</em></h2><p>Self-adjusting cutters lock onto the undamaged section and regroove the damaged part. HSS blades take off rust and burrs.</p>`,{bg:"#1b1f23"}))),
+ SEC(L(TX(`<span class="k">Add the cleaner</span><h2>Two tools. <em>Outside and in.</em></h2><p>Each bundle pairs an external restorer with the UTR Cleaner for internal threads from 9 mm.</p><span class="cta">Shop bundles</span>`,{go:"#grid"})),
+     L(CUT("B0946RY5RN",{go:"#grid",size:"lg",big:"+",txt:`<span class="k">Bundle of 2</span><h3>TE4 + <em>Cleaner</em></h3>`}))),
+ GRID(RESTORERS,"Shop thread restorers"),
+ FOOT()].join("");
+
+R.kits=()=>[
+ FW(`<img class="pi" src="${CUTP("B0CXFB86WB")}" alt="" style="position:absolute;left:auto;right:6%;top:6%;height:88%;width:auto;filter:drop-shadow(0 20px 30px rgba(0,0,0,.6))"><span class="big" style="position:absolute;right:2%;top:-4%;font-family:var(--disp);font-size:clamp(80px,22cqi,340px);color:var(--or);opacity:.14;line-height:1">KC3</span>${TAG("Kit","External + internal")}<div class="bk cl" style="right:48%"><span class="k">UTR KC3 · fitted case</span><h2>The full <em>kit.</em></h2><p>External and internal adjustable restorers in one organised case, for shop and field.</p></div>`,{ratio:"2.4/1",cls:"cut hdr",label:"KC3-Hero"}),
+ CAP("Thread repair kits","Floating cutters. <em>No guesswork.</em>","No thread size or pitch to identify first."),
+ BGV("kits","2/1"),
+ STRIP("Two kits. <em>Male and female</em> threads.","KC2 · KC3"),
+ SEC(L(CUT("B0CXFB86WB",{size:"lg",big:"KC3",tag:TAG("KC3","In + out"),txt:`<span class="k">Orange fitted case</span><h3>KC3 · <em>external & internal</em></h3>`})),
+     L(CUT("B07JHH5W9Z",{size:"lg",big:"KC2",ac:"#e9edf0",tag:TAG("KC2","4 pieces"),txt:`<span class="k">4–19 mm out · 8–20 mm in</span><h3>KC2 · <em>4-piece kit</em></h3>`}))),
+ TT(`<h3>KC2 at a glance</h3><dl><dt>External</dt><dd>5/32–11/16 in (4–19 mm)</dd><dt>Internal</dt><dd>5/16–13/16 in (8–20 mm)</dd><dt>Blades</dt><dd>Hardened tool steel, 58/62 RC</dd><dt>Threads</dt><dd>Inch or metric, fine or coarse, left- or right-hand</dd><dt>In the case</dt><dd>4 pieces: external and internal adjustable restorers</dd></dl>`),
+ SEC(L(PT("B0CXFB86WB")),L(PT("B07JHH5W9Z"))),
+ SEC(L(T("clamp2",{scrim:false})),
+     L(TX(`<span class="k">Why a kit</span><h2>Below the damage, <em>working out.</em></h2><p>The restorers enter under the first damaged groove and work outward. One case replaces a drawer of taps and dies.</p>`,{bg:"#1b1f23"}))),
+ FOOT()].join("");
+
+R.how=()=>[
+ CAP("How it works","Clamp. Turn. <em>Done.</em>","Filmed on a truck hub: fit, turn, then the nut runs on."),
+ BGV("how","2.4/1"),
+ STRIP("Three steps. <em>No calibration.</em>","From the UTR listing"),
+ SEC(S4(T("macro1",{txt:`<span class="k">01</span><h4>Clean the bolt</h4>`,pos:"lab"}),
+        T("clamp",{txt:`<span class="k">02</span><h4>Adjust to fit</h4>`,pos:"lab"}),
+        T("macro2",{txt:`<span class="k">03</span><h4>Rotate over the threads</h4>`,pos:"lab"}),
+        T("nuton",{txt:`<span class="k">Result</span><h4>The nut runs on</h4>`,pos:"lab"})),
+     L(TX(`<span class="k">Why no gauge</span><h2>It reads <em>the thread.</em></h2><p>Floating cutters adjust to any pitch and size inside the range, chase the good sections and repair the damaged ones.</p><span class="cta">Which UTR for the job</span>`,{go:"which"}))),
+ PULSE("The cutters follow <em>the good thread.</em>","Damaged section","Restored section"),
+ SEC(L(T("hands",{scrim:false})),
+     L(TX(`<span class="k">One hand</span><h2>Grip. Turn. <em>Check.</em></h2><p>A single hand tool for inch or metric, coarse or fine, left- or right-hand threads.</p>`,{bg:"#1b1f23"}))),
+ TT(`<h3>Good to know</h3><dl><dt>Works on</dt><dd>Inch & metric · fine & coarse · left- & right-hand threads</dd><dt>Not needed</dt><dd>Caliper, pitch gauge, calibration</dd><dt>Internal threads</dt><dd>UTR Cleaner (bundles) or the internal restorers in KC2 and KC3</dd><dt>Sizes</dt><dd>See the range map on the "Which UTR?" page</dd></dl>`),
+ GRID([...RESTORERS,"B07JHH5W9Z","B0CXFB86WB"],"Start with the right range"),
+ FOOT()].join("");
+
+R.which=()=>[
+ FW(`<img class="ph" src="${PH("macro3")}" alt="" style="opacity:.55">${TAG("Guide","Pick by size")}<div class="bk cl" style="right:40%"><span class="k">Size first, then the job</span><h2>Which UTR <em>for the job?</em></h2><p>Ranges and uses exactly as stated on each listing.</p></div>`,{ratio:"3/1",cls:"scrim hdr",label:"Which-Hero"}),
+ RULER(),
+ MTX(),
+ SEC(S4(CUT("B075W99B5H",{go:"restorers",big:"13",txt:`<span class="k">Up to 13 mm</span><h4>UTR Restorer</h4>`}),
+        CUT("B0CWKWR5V1",{go:"restorers",big:"19",ac:"#e9edf0",txt:`<span class="k">Up to 19 mm</span><h4>TE1</h4>`}),
+        CUT("B0BZ8SN4JB",{go:"restorers",big:"38",ac:"var(--te)",txt:`<span class="k">16–38 mm</span><h4>TE2</h4>`}),
+        CUT("B07JHH5W9Z",{go:"kits",big:"IN",txt:`<span class="k">Out + in</span><h4>KC2 · KC3</h4>`})),
+     L(TX(`<span class="k">Quick rule</span><h2>Measure once. <em>Pick once.</em></h2><p>Small bolts: UTR Restorer. Up to 19 mm: TE1. Big studs and pipe: TE2. Inside threads too: a bundle or a kit.</p>`))),
+ GRID(ALL,"All UTR tools"),
+ FOOT()].join("");
+
+R.tools=()=>[
+ CAP("Shop tools","See it. Grab it. <em>Keep it.</em>","Inspection mirrors, a magnetic pick-up and a bench organiser."),
+ BGV("tools","2/1"),
+ SEC(L(CUT("B0FFN19KH6",{size:"lg",big:"LED",tag:TAG("Light","On the blind spot"),txt:`<span class="k">Telescopic · LED · swivel mirror</span><h3>Light on <em>the blind spot.</em></h3><p>Dual LEDs around the mirror for engine bays, under vehicles and behind appliances.</p>`})),
+     M2(T("mi_34",{scrim:false}),TX(`<span class="k">2-in-1</span><h3>Mirror + <em>magnet.</em></h3><p>2 in mirror, 360° swivel. Magnet lifts up to 8 lb. Extends 6.7–28.3 in.</p>`,{bg:"#1b1f23"}))),
+ SEC(L(T("mi_28",{scrim:false})),L(CUT("B095M53GMW",{size:"lg",big:"8 LB",txt:`<span class="k">Inspect, then retrieve</span><h3>Fish out <em>the dropped bolt.</em></h3>`}))),
+ STRIP("ToolCrown. <em>Keys in their place.</em>","Magnetic hex key organiser"),
+ SEC(L(CUT("B0D8R3WYC1",{size:"lg",big:"11",ac:"var(--te)",txt:`<span class="k" style="--kc:var(--te)">11 SAE ball-end hex keys</span><h3>The <em>ToolCrown.</em></h3><p>Screwdriver with bits, magnetic parts tray and a phone holder in one 6.9 in stand.</p>`})),
+     S4(T("tc_20",{txt:`<h4>Magnetic tray</h4>`,pos:"lab"}),T("tc_22",{txt:`<h4>Phone holder</h4>`,pos:"lab"}),T("tc_28",{txt:`<h4>Ball-end keys</h4>`,pos:"lab"}),T("tc_38",{txt:`<h4>Furniture assembly</h4>`,pos:"lab"}))),
+ TT(`<h3>Shop tools at a glance</h3><dl><dt>LED Inspection Mirror</dt><dd>Telescopic mirror with dual LEDs, swivel head and magnetic base</dd><dt>2-in-1 Mirror & Magnet</dt><dd>2 in mirror with 360° rotation, magnet up to 8 lb, 6.7–28.3 in reach</dd><dt>ToolCrown</dt><dd>11 SAE ball-end hex keys, screwdriver with bits, magnetic tray, phone holder</dd></dl>`),
+ SEC(L(PT("B0D8R3WYC1")),M2(PT("B0FFN19KH6"),PT("B095M53GMW"))),
+ FOOT()].join("");
+
+R.story=()=>[
+ CAP("Our story","Made for <em>the shop floor.</em>","UTR: Universal Thread Restorer."),
+ BGV("story","2.4/1"),
+ SEC(L(`<div class="t" style="--bg:#fff"><img class="logoimg" src="assets/ph/logo_t.png" alt="UTR Universal Thread Restorer" style="position:absolute;left:10%;width:80%;top:50%;transform:translateY(-50%)"></div>`),
+     L(TX(`<span class="k">One patented idea</span><h2>Not a tool per size. <em>A tool that reads the thread.</em></h2><p>One adjustable restorer instead of hundreds of taps and dies.</p>`))),
+ TT(`<h3>Restore parts instead of replacing them</h3><p>UTR tools repair damaged threads on bolts, studs, shafts and nuts that are otherwise still good, which extends the life of the part and avoids buying new hardware. They work on inch or metric, fine or coarse, left- or right-hand threads, in the workshop or in the field.</p>`),
+ SEC(L(T("mechanic",{scrim:false})),S4(T("garage",{scrim:false}),T("clamp2",{scrim:false}),T("hands2",{scrim:false}),T("macro3",{scrim:false}))),
+ PULSE("Save <em>the thread.</em>","Before","After",{go:"home"}),
+ GRID(ALL,"The UTR line"),
+ FOOT()].join("");
+
+R.all=()=>[GRID(ALL,"All products"),FOOT()].join("");
+
+/* ---- headers: 3000x600, photo from the real footage + thread line, no logo, no text ---- */
+const HDR={home:"macro2",problem:"onbolt",restorers:"macro1",kits:"hands2",how:"clamp",which:"macro3",tools:"mi_28",story:"garage",all:"mechanic"};
+const HPOS={home:"center 55%",problem:"center 45%",restorers:"center 55%",kits:"center 50%",how:"center 45%",which:"center 50%",tools:"center 60%",story:"center 60%",all:"center 40%"};
+const NAV=[["home","Home"],["problem","Shop by Problem"],["restorers","Thread Restorers"],["kits","Kits"],["how","How It Works"],["which","Which UTR?"],["tools","Shop Tools"],["story","Our Story"],["all","Shop All"]];
+let cur="home";
+function code(){/* tile codes match the delivered file names: S## = section, -1a = half 1 tile a */
+ let n=0;for(const el of document.getElementById("page").children){if(el.classList.contains("foot"))continue;n++;const S="S"+String(n).padStart(2,"0");
+  if(el.classList.contains("sec2")){[...el.children].forEach((hf,hi)=>[...hf.children].forEach((t,ti)=>{const sz=hf.classList.contains("s4")?"Small":hf.classList.contains("m2")?"Medium":hf.classList.contains("ms")?(ti?"Small":"Medium"):"Large";t.dataset.code=`${S}-${hi+1}${String.fromCharCode(97+ti)} ${sz}${t.classList.contains("ptile")?" · product tile":""}`;t.style.position=t.style.position||"relative"}))}
+  else el.dataset.code=`${S} ${el.querySelector("video")?"Background video":el.id==="grid"?"Product grid":el.classList.contains("tt")?"Text":el.classList.contains("cap")?"Video caption image":"Full-width image"}`}}
+function go(id){if(id==="#grid"){const g=document.getElementById("grid");if(g)g.scrollIntoView({behavior:"smooth",block:"start"});return}
+ if(!R[id])return;cur=id;
+ document.getElementById("hero").innerHTML=`<img src="${PH(HDR[id])}" alt="" style="object-position:${HPOS[id]}">${PULSE_SVG(1500,140,.5,true)}`;
+ document.getElementById("nav").innerHTML=NAV.map(([i,l])=>`<button data-nav="${i}" aria-current="${cur===i}">${l}</button>`).join("");
+ const pg=document.getElementById("page");pg.innerHTML=R[id]();
+ pg.querySelectorAll("[data-go]").forEach(e=>{if(e.dataset.go===id)e.dataset.go="#grid"});
+ pg.querySelectorAll("video").forEach(v=>{v.muted=true;const p=v.play();if(p&&p.catch)p.catch(()=>{})});
+ code();if(location.hash!=="#"+id)history.replaceState(null,"","#"+id);
+ window.scrollTo({top:0})}
+document.addEventListener("click",e=>{const n=e.target.closest("[data-nav]");if(n){go(n.dataset.nav);return}
+ const g=e.target.closest("[data-go]");if(g){e.preventDefault();go(g.dataset.go)}});
+const setMode=m=>{document.body.classList.toggle("mobile",m);bDesk.setAttribute("aria-pressed",!m);bMob.setAttribute("aria-pressed",m)};
+bDesk.onclick=()=>setMode(false);bMob.onclick=()=>setMode(true);
+bLab.onclick=()=>{const on=document.body.classList.toggle("labels");bLab.setAttribute("aria-pressed",on)};
+go(R[location.hash.slice(1)]?location.hash.slice(1):"home");
+</script>
+</body></html>
